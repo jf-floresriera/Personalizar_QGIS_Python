@@ -1,0 +1,373 @@
+---
+title: "Personalizar QGIS con Python"
+author: "jfloresr@unal.edu.co"
+date: today
+format:
+  html:
+    toc: true
+    number-sections: true
+    theme: cosmo
+  pdf:
+    toc: true
+    toc-title: "Contenido"
+    number-sections: true
+    documentclass: scrreprt
+    geometry:
+      - top=25mm
+      - left=25mm
+      - right=25mm
+      - bottom=25mm
+---
+
+## 1_¡Hola PyQGIS!
+
+En el primer ejercicio se realizó una modificación del esquema de la tabla de atributos de una capa vectorial en QGIS, específicamente la eliminación de uno de sus campos. Inicialmente, la tabla contaba con seis columnas y, tras la ejecución del procedimiento, quedó reducida a cinco.
+
+Este proceso se llevó a cabo mediante el uso de PyQGIS, comenzando con la obtención de la capa activa en la interfaz de QGIS mediante la instrucción layer = iface.activeLayer(). Es importante que la capa seleccionada sea shoreline, ya que sobre ella se aplican las modificaciones.
+
+ El procedimiento consistió en iniciar una sesión de edición sobre la capa, lo que permite trabajar sobre un búfer temporal sin afectar directamente los datos almacenados en disco. Posteriormente, se utilizó el método deleteAttribute(1) para eliminar la segunda columna de la tabla de atributos, considerando que la indexación en QGIS inicia en cero.
+
+Finalmente, se ejecutó commitChanges(), lo que permitió guardar de forma permanente los cambios realizados y salir del modo de edición. Como resultado, la estructura de la tabla de atributos fue actualizada correctamente, reflejando la eliminación del campo seleccionado.
+
+
+
+```{python}
+#| eval: false
+
+# -------------------------
+# Referencia a la fuente de datos
+# -------------------------
+
+# Obtención de la referencia a la capa activa (QgsVectorLayer) en la interfaz
+# Debe estar seleccionada la capa `shoreline`
+layer = iface.activeLayer()
+
+# -------------------------
+# Inicio de la transacción de edición
+# -------------------------
+
+# startEditing(): Habilita el modo de edición de la capa.
+# Crea un búfer en memoria (QgsVectorLayerEditBuffer) que registra temporalmente todas 
+# las modificaciones estructurales y de datos sin alterar el proveedor subyacente en disco.
+layer.startEditing()
+
+# -------------------------
+# Modificación del esquema tabular
+# -------------------------
+
+# deleteAttribute(): Solicita la eliminación de una columna específica del esquema.
+# El parámetro requerido es el índice posicional del campo. En la API de QGIS, la indexación 
+# comienza en 0. Por lo tanto, el argumento '1' señala la eliminación de la segunda columna.
+layer.deleteAttribute(1)
+
+# -------------------------
+# Persistencia y cierre de la transacción
+# -------------------------
+
+# commitChanges(): Ejecuta la transacción. 
+# Descarga los cambios almacenados en el búfer hacia el proveedor físico (ej. OGR/GDAL) 
+# modificando el archivo permanentemente, y posteriormente desactiva el modo de edición.
+layer.commitChanges()
+```
+
+## 2_ Cálculo de distancia mediante PyQGIS
+
+En el segundo ejercicio se realizó el cálculo de distancia entre dos ubicaciones geográficas utilizando PyQGIS, específicamente entre las ciudades de San Francisco y Nueva York. El resultado obtenido fue aproximadamente 4145.45 km, lo cual corresponde a una distancia geodésica sobre la superficie terrestre.
+
+Para este procedimiento, se definieron inicialmente las coordenadas geográficas de ambos puntos en formato (latitud, longitud). Posteriormente, se utilizó la clase QgsDistanceArea, la cual permite calcular distancias considerando la curvatura de la Tierra, en lugar de asumir una superficie plana.
+
+Con el fin de mejorar la precisión del cálculo, se configuró el elipsoide de referencia como 'WGS84', que es el estándar utilizado por sistemas de posicionamiento global (GPS). Esto garantiza que la distancia calculada sea más cercana a la realidad.
+
+Un aspecto importante es que la clase QgsPointXY requiere las coordenadas en el orden (longitud, latitud), por lo que fue necesario invertir los valores antes de crear los objetos espaciales. Una vez definidos los puntos, se utilizó el método measureLine() para calcular la distancia entre ellos, obteniendo el resultado en metros.
+
+Finalmente, el valor fue convertido a kilómetros dividiendo entre 1000, lo que permitió expresar el resultado de forma más interpretable. Este procedimiento no depende de capas cargadas en QGIS, sino que se basa directamente en coordenadas geográficas, lo que lo hace útil para cálculos rápidos y precisos entre ubicaciones específicas.
+
+```{python}
+#| eval: false
+
+#| file: code/pyqgis/distance.py
+# Importamos clases del módulo principal de QGIS para trabajar con geometría
+from qgis.core import QgsDistanceArea, QgsPointXY
+
+
+# Definimos coordenadas geográficas (latitud, longitud)
+# San Francisco (California, USA)
+san_francisco = (37.7749, -122.4194)
+
+# Nueva York (USA)
+new_york = (40.661, -73.944)
+
+
+# Creamos un objeto de la clase QgsDistanceArea
+# Este objeto se usa para calcular distancias y áreas sobre la superficie terrestre
+d = QgsDistanceArea()
+
+# Definimos el modelo de la Tierra (elipsoide)
+# 'WGS84' es el sistema estándar usado por GPS
+# Esto permite calcular distancias más precisas (curvatura de la Tierra)
+d.setEllipsoid('WGS84')
+
+
+# -------------------------
+# Preparación de coordenadas
+# -------------------------
+
+# Desempaquetamos las tuplas en variables separadas
+lat1, lon1 = san_francisco
+lat2, lon2 = new_york
+
+# IMPORTANTE:
+# QgsPointXY usa el orden (X, Y) = (longitud, latitud)
+# Esto suele confundir porque normalmente escribimos (lat, lon)
+# Aquí debemos invertir el orden
+
+# Creamos el punto para San Francisco
+point1 = QgsPointXY(lon1, lat1)
+
+# Creamos el punto para Nueva York
+point2 = QgsPointXY(lon2, lat2)
+
+
+# -------------------------
+# Cálculo de distancia
+# -------------------------
+
+# measureLine calcula la distancia entre una serie de puntos
+# En este caso pasamos una lista con 2 puntos → distancia directa entre ellos
+# El resultado se devuelve en METROS
+distance = d.measureLine([point1, point2])
+
+
+# -------------------------
+# Resultado
+# -------------------------
+
+# Convertimos de metros a kilómetros dividiendo entre 1000
+# y lo imprimimos
+print(distance / 1000)
+```
+
+## Ejercicio 1: 
+
+En este ejercicio se extendió el cálculo de distancia geodésica para considerar una ruta con parada intermedia. En lugar de medir solo la distancia directa entre San Francisco y Nueva York, se incorporó Las Vegas como punto intermedio, construyendo una polilínea compuesta por dos tramos: San Francisco–Las Vegas y Las Vegas–Nueva York. Para ello, se definieron las coordenadas geográficas de las tres ciudades, se configuró el elipsoide WGS84 en el objeto QgsDistanceArea y se crearon los objetos QgsPointXY respetando el orden (longitud, latitud). A continuación, se utilizó el método measureLine() sobre la lista de puntos [p_sf, p_lv, p_ny], obteniendo la longitud total de la ruta en metros. Finalmente, el valor se convirtió a kilómetros mediante el método convertLengthMeasurement() y la constante Qgis.DistanceUnit.Kilometers, alcanzando una distancia aproximada de 4271.02 km para el itinerario con parada en Las Vegas.
+api.qgis
+
+Los valores que se lograron fueron: 
+Distancia total en metros: 4271028.453371624
+Distancia total en kilómetros: 4271.028453371625
+Distancia total en millas: 2653.8940421511024
+
+
+```{python}
+#| eval: false
+# -------------------------
+# Importación de dependencias
+# -------------------------
+from qgis.core import QgsDistanceArea, QgsPointXY, Qgis
+
+# -------------------------
+# Definición de parámetros espaciales
+# -------------------------
+
+# Coordenadas geográficas en formato (latitud, longitud)
+san_francisco = (37.7749, -122.4194)
+las_vegas     = (36.1699, -115.1398)
+new_york      = (40.661,  -73.944)
+
+# -------------------------
+# Configuración del motor de cálculo
+# -------------------------
+
+d = QgsDistanceArea()
+d.setEllipsoid('WGS84')
+
+# -------------------------
+# Preparación de datos geométricos
+# -------------------------
+
+lat_sf, lon_sf = san_francisco
+lat_lv, lon_lv = las_vegas
+lat_ny, lon_ny = new_york
+
+# Recordar: QgsPointXY(X, Y) = (longitud, latitud)
+p_sf = QgsPointXY(lon_sf, lat_sf)
+p_lv = QgsPointXY(lon_lv, lat_lv)
+p_ny = QgsPointXY(lon_ny, lat_ny)
+
+# -------------------------
+# Cálculo de distancia total con parada
+# -------------------------
+
+# measureLine() recibe una lista de puntos y calcula la longitud de la polilínea
+distance_m = d.measureLine([p_sf, p_lv, p_ny])
+print('Distancia total en metros:', distance_m)
+
+# Conversión a kilómetros usando la API
+distance_km = d.convertLengthMeasurement(distance_m, Qgis.DistanceUnit.Kilometers)
+print('Distancia total en kilómetros:', distance_km)
+
+# (Opcional) Conversión a millas
+distance_mi = d.convertLengthMeasurement(distance_m, Qgis.DistanceUnit.Miles)
+print('Distancia total en millas:', distance_mi)
+```
+
+## Fundamentos de programación de interfaces gráficas de usuario (GUI): Construcción de un cuadro de diálogo
+
+En esta sección se introducen los fundamentos de la programación de interfaces gráficas de usuario en el contexto de QGIS. QGIS se apoya en el framework Qt para la construcción de sus componentes visuales, mientras que PyQt proporciona la capa de enlace que permite controlar dichos componentes desde Python.
+
+Como ejemplo básico, se implementó un cuadro de diálogo de confirmación utilizando la clase QMessageBox. El procedimiento consiste en instanciar un objeto de esta clase, configurar su contenido textual mediante el método setText() y definir los botones disponibles a través de setStandardButtons(), empleando las constantes QMessageBox.Ok y QMessageBox.Cancel.
+
+
+A continuación, se ejecuta el diálogo de forma modal mediante el método exec(), que suspende la interacción con la ventana principal de QGIS hasta que el usuario selecciona una opción. El resultado de dicha interacción se almacena en la variable return_value, la cual se compara con las constantes de clase para identificar el botón pulsado. En función del valor devuelto, el script escribe en la consola de Python el mensaje correspondiente personalizado con mi nombre: "JESUS ENRIQUE pressed OK" o "JESUS ENRIQUE pressed Cancel". Este patrón ilustra la lógica general de construcción de diálogos en PyQt: creación del objeto, configuración de sus propiedades, ejecución modal y manejo de la respuesta del usuario.
+
+```{python}
+#| eval: false
+
+# -------------------------
+# Instanciación y configuración
+# -------------------------
+
+# Generación de un objeto de la clase QMessageBox
+mb = QMessageBox()
+
+# Definición del contenido textual del diálogo
+mb.setText('JESUS ENRIQUE Click OK to confirm')
+
+# -------------------------
+# Configuración de botones y lógica
+# -------------------------
+
+# setStandardButtons(): Define los botones disponibles mediante el uso de 
+# constantes de enumeración. Se aplica el operador bitwise OR (|) para 
+# combinar múltiples opciones en una sola instrucción.
+mb.setStandardButtons(QMessageBox.Ok | QMessageBox.Cancel)
+
+# exec(): Ejecuta el diálogo de forma modal, bloqueando el hilo principal 
+# hasta que el usuario realice una acción. Devuelve un valor entero 
+# correspondiente al botón presionado.
+return_value = mb.exec()
+
+# Evaluación de la respuesta mediante comparación con constantes de clase
+if return_value == QMessageBox.Ok:
+    print('JESUS ENRIQUE pressed OK')
+elif return_value == QMessageBox.Cancel:
+    print('JESUS ENRIQUE pressed Cancel')
+```
+
+## Profundización en PyQGIS
+
+Para el ejercicion 2 que pertenece la sección de profundización en PyQgis se relizó en do parte, la primera parte muestra dos advertencias distintas en la message bar: una manual con pushWarning() y otra temporal con pushMessage(..., level=Qgis.Warning, duration=5), porque QgsMessageBar distingue entre mensajes persistentes y mensajes con expiración programada. Luego, la validación del proyecto evita errores cuando el proyecto aún no se ha guardado, ya que sin una ruta base no se pueden construir correctamente los URI de los archivos. Todas las advertencias la personalicé con mi nombre JESUS ENRIQUE. 
+
+Después, iface.addVectorLayer() intenta cargar un Shapefile y una capa específica dentro de un GeoPackage con proveedor ogr, mostrando mensajes de éxito o error según corresponda. Finalmente, iface.activeLayer() obtiene la capa seleccionada y setName() modifica solo su nombre visible en QGIS, sin cambiar el nombre del archivo físico almacenado en disco.
+
+```{python}
+#| eval: false
+# -------------------------
+# Importación de dependencias
+# -------------------------
+import os
+from qgis.core import QgsProject, Qgis
+
+# -------------------------
+# 1. MENSAJES EN LA BARRA DE QGIS
+# -------------------------
+
+# Advertencia sin expiración: debe cerrarse manualmente
+iface.messageBar().pushWarning(
+    'JESUS ENRIQUE Advertencia',
+    'Este es un mensaje Warning sin tiempo de expiración.'
+)
+
+# Advertencia con expiración de 5 segundos
+iface.messageBar().pushMessage(
+    'JESUS ENRIQUE Advertencia',
+    'Este es un mensaje Warning con duración de 5 segundos.',
+    level=Qgis.Warning,
+    duration=5
+)
+
+# -------------------------
+# 2. VALIDACIÓN DEL PROYECTO
+# -------------------------
+
+# Ruta absoluta del proyecto actual (.qgz o .qgs)
+project_full_path = QgsProject.instance().fileName()
+
+if not project_full_path:
+    iface.messageBar().pushCritical(
+        'JEFR Error de ejecución',
+        'Operación cancelada: primero debe guardar el proyecto de QGIS.'
+    )
+
+else:
+    # -------------------------
+    # 3. DEFINICIÓN DEL DIRECTORIO BASE
+    # -------------------------
+    project_dir = os.path.dirname(project_full_path)
+    data_dir = project_dir
+
+    # -------------------------
+    # 4. CARGA DE CAPA SHAPEFILE
+    # -------------------------
+    filename_shp = 'seismic_zones.shp'
+    uri_shp = os.path.join(data_dir, filename_shp)
+
+    layer_shp = iface.addVectorLayer(uri_shp, 'seismic_zones', 'ogr')
+
+    if layer_shp:
+        iface.messageBar().pushMessage(
+            'Carga exitosa',
+            f'Se cargó la capa: {filename_shp}',
+            level=Qgis.Success,
+            duration=3
+        )
+    else:
+        iface.messageBar().pushCritical(
+            'Error de carga',
+            f'No se pudo cargar la capa: {filename_shp}'
+        )
+
+    # -------------------------
+    # 5. CARGA DE CAPA DESDE GEOPACKAGE
+    # -------------------------
+    gpkg_path = os.path.join(data_dir, 'sf.gpkg')
+    uri_gpkg = gpkg_path + '|layername=zoning'
+
+    layer_gpkg = iface.addVectorLayer(uri_gpkg, 'zoning', 'ogr')
+
+    if layer_gpkg:
+        iface.messageBar().pushMessage(
+            'Carga exitosa',
+            'Se cargó la capa zoning desde sf.gpkg',
+            level=Qgis.Success,
+            duration=3
+        )
+    else:
+        iface.messageBar().pushCritical(
+            'Error de carga',
+            'No se pudo cargar la capa zoning desde sf.gpkg'
+        )
+
+    # -------------------------
+    # 6. CAMBIO DEL NOMBRE DE LA CAPA ACTIVA
+    # -------------------------
+    layer = iface.activeLayer()
+
+    if layer:
+        current_name = layer.name()
+        new_name = 'sf_' + current_name
+        layer.setName(new_name)
+
+        iface.messageBar().pushMessage(
+            'Renombrado',
+            f'La capa activa fue renombrada a: {new_name}',
+            level=Qgis.Info,
+            duration=4
+        )
+    else:
+        iface.messageBar().pushWarning(
+            'Sin capa activa',
+            'No hay una capa activa seleccionada para renombrar.'
+        )
+```
+
